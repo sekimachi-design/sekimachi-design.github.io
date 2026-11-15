@@ -17,6 +17,8 @@
   --crop                 余白を足さず、中央を正方形に切り抜く
   --size 1600            出力の一辺(px)
   --strength 1.0         補正の強さ(0=補正なし、0.5=控えめ、1=標準)
+  --rotate N:角度        N枚目を時計回りに回す(90 / 180 / 270)。横倒しの写真を起こす
+                         例: --rotate 1:90 --rotate 3:180
   --blur N:x,y,w,h       N枚目(1始まり)の一部をぼかす。x,y,w,h は 0〜1 の割合
                          例: --blur 4:0.30,0.55,0.40,0.15  (複数指定可)
 """
@@ -182,6 +184,7 @@ def main():
     ap.add_argument("--size", type=int, default=1600)
     ap.add_argument("--strength", type=float, default=1.0)
     ap.add_argument("--blur", action="append", help="N:x,y,w,h (0〜1の割合)")
+    ap.add_argument("--rotate", action="append", help="N:角度 (時計回り 90/180/270)")
     args = ap.parse_args()
 
     files = collect(args.inputs)
@@ -190,10 +193,19 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     blurs = parse_blur(args.blur)
+    rotates = {}
+    for v in args.rotate or []:
+        try:
+            idx, deg = v.split(":")
+            rotates[int(idx)] = int(deg) % 360
+        except ValueError:
+            sys.exit(f"--rotate の書き方が違います: {v}  (例: 1:90)")
 
     pairs = []
     for i, f in enumerate(files, 1):
         original = load(f)
+        if rotates.get(i):
+            original = original.rotate(-rotates[i], expand=True)  # PIL は反時計回りなので符号を逆に
         img = enhance(original, args.strength)
         if i in blurs:
             img = apply_blur(img, blurs[i])
